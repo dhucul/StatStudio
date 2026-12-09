@@ -18,16 +18,25 @@ public static class Correlation
         StatGuard.Finite(y, nameof(y));
         int n = x.Length;
         if (n < 2) return (double.NaN, double.NaN, n);
+        double xMax = x.Max(v => Math.Abs(v)), yMax = y.Max(v => Math.Abs(v));
+        if (xMax == 0 || yMax == 0) return (double.NaN, double.NaN, n);
+        int xShift = -Math.ILogB(xMax), yShift = -Math.ILogB(yMax);
+        double xOrigin = Math.ScaleB(x[0], xShift), yOrigin = Math.ScaleB(y[0], yShift);
         double mx = 0, my = 0;
-        for (int i = 0; i < n; i++) { mx += x[i]; my += y[i]; }
+        for (int i = 0; i < n; i++)
+        {
+            mx += Math.ScaleB(x[i], xShift) - xOrigin;
+            my += Math.ScaleB(y[i], yShift) - yOrigin;
+        }
         mx /= n; my /= n;
         double sxy = 0, sxx = 0, syy = 0;
         for (int i = 0; i < n; i++)
         {
-            double dx = x[i] - mx, dy = y[i] - my;
+            double dx = (Math.ScaleB(x[i], xShift) - xOrigin) - mx;
+            double dy = (Math.ScaleB(y[i], yShift) - yOrigin) - my;
             sxy += dx * dy; sxx += dx * dx; syy += dy * dy;
         }
-        double r = (sxx > 0 && syy > 0) ? sxy / Math.Sqrt(sxx * syy) : double.NaN;
+        double r = (sxx > 0 && syy > 0) ? Math.Clamp(sxy / Math.Sqrt(sxx * syy), -1, 1) : double.NaN;
         return (r, PFromR(r, n), n);
     }
 
@@ -50,6 +59,12 @@ public static class Correlation
     /// <summary>Pairwise correlation matrix over the columns (complete pairs per cell).</summary>
     public static CorrelationResult Matrix(IReadOnlyList<DataColumn> cols, bool spearman)
     {
+        return Matrix(cols, spearman, CancellationToken.None);
+    }
+
+    public static CorrelationResult Matrix(IReadOnlyList<DataColumn> cols, bool spearman, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
         int k = cols.Count;
         var R = new double[k, k];
         var P = new double[k, k];
@@ -63,17 +78,24 @@ public static class Correlation
         {
             var values = new double[rowCount];
             for (int r = 0; r < rowCount; r++)
+            {
+                if (r % 4096 == 0) token.ThrowIfCancellationRequested();
                 values[r] = !cols[i].IsMissing(r) && DataColumn.TryParse(cols[i][r], out var v)
                     ? v
                     : double.NaN;   // NaN marks "missing or unparseable"
+            }
             parsed[i] = values;
         }
 
         for (int i = 0; i < k; i++)
         {
-            R[i, i] = 1; P[i, i] = double.NaN; N[i, i] = parsed[i].Count(double.IsFinite);
+            var first = parsed[i].FirstOrDefault(double.IsFinite, double.NaN);
+            R[i, i] = parsed[i].Any(v => double.IsFinite(v) && v != first) ? 1 : double.NaN;
+            P[i, i] = double.NaN;
+            N[i, i] = parsed[i].Count(double.IsFinite);
             for (int j = i + 1; j < k; j++)
             {
+                token.ThrowIfCancellationRequested();
                 var (xs, ys) = CompletePairs(parsed[i], parsed[j]);
                 var (r, p, n) = spearman ? Spearman(xs, ys) : Pearson(xs, ys);
                 R[i, j] = R[j, i] = r;
@@ -104,6 +126,6 @@ public static class Correlation
         if (n < 3 || double.IsNaN(r)) return double.NaN;
         if (Math.Abs(r) >= 1.0) return 0.0;
         double t = r * Math.Sqrt((n - 2) / (1 - r * r));
-        return 2 * (1 - new StudentT(0, 1, n - 2).CumulativeDistribution(Math.Abs(t)));
+        return 2 * new StudentT(0, 1, n - 2).CumulativeDistribution(-Math.Abs(t));
     }
 }

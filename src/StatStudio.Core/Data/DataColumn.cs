@@ -38,7 +38,7 @@ public sealed class DataColumn
         set => Set(row, value);
     }
 
-    public void Add(string? raw) => _cells.Add(Clean(raw));
+    public void Add(string? raw) => _cells.Add(raw);
 
     /// <summary>Store numeric results without applying display rounding.</summary>
     public void AddNumber(double value)
@@ -51,7 +51,7 @@ public sealed class DataColumn
     {
         ArgumentOutOfRangeException.ThrowIfNegative(row);
         while (_cells.Count <= row) _cells.Add(null);
-        _cells[row] = Clean(raw);
+        _cells[row] = raw;
     }
 
     public void Clear() => _cells.Clear();
@@ -60,7 +60,7 @@ public sealed class DataColumn
     public bool IsMissing(int row)
     {
         var s = this[row];
-        return string.IsNullOrWhiteSpace(s) || s == "*";
+        return string.IsNullOrWhiteSpace(s) || s.AsSpan().Trim().SequenceEqual("*");
     }
 
     /// <summary>Parsed numeric values with missing cells skipped (order preserved).</summary>
@@ -129,5 +129,4 @@ public sealed class DataColumn
         return true;
     }
 
-    private static string? Clean(string? raw) => raw?.Trim();
 }

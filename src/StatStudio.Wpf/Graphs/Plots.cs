@@ -166,7 +166,7 @@ internal static class Plots
     public static void ControlChart(Plot p, SpcChart chart)
     {
         int k = chart.Values.Length;
-        var xs = Enumerable.Range(1, k).Select(i => (double)i).ToArray();
+        var xs = Enumerable.Range(chart.FirstObservation, k).Select(i => (double)i).ToArray();
 
         var line = p.Add.Scatter(xs, chart.Values);
         line.Color = Accent;

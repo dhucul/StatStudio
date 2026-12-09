@@ -234,7 +234,7 @@ public static class Arima
     private static ArimaTerm MakeTerm(string name, double coef, double se, StudentT t)
     {
         double tv = se > 0 ? coef / se : double.NaN;
-        double pv = !double.IsNaN(tv) ? 2 * (1 - t.CumulativeDistribution(Math.Abs(tv))) : double.NaN;
+        double pv = !double.IsNaN(tv) ? 2 * t.CumulativeDistribution(-Math.Abs(tv)) : double.NaN;
         return new ArimaTerm(name, coef, se, tv, pv);
     }
 }

@@ -1,4 +1,6 @@
 using System.Text;
+using System.Globalization;
+using System.IO.Compression;
 using ClosedXML.Excel;
 using StatStudio.Core.Statistics;
 
@@ -26,22 +28,25 @@ public static class WorksheetIo
     /// True when a cell would be evaluated as a formula. Numbers are exempt — "-5.2" and "+3e4"
     /// start with a lead-in character but are ordinary values, and must round-trip untouched.
     /// </summary>
-    private static bool NeedsFormulaGuard(string value) =>
-        value.Length > 0 &&
-        FormulaLeadIn.IndexOf(value[0]) >= 0 &&
-        !DataColumn.TryParse(value, out _);
+    private static bool NeedsFormulaGuard(string value)
+    {
+        var meaningful = value.AsSpan().TrimStart();
+        return value.Length > 0 && (FormulaLeadIn.Contains(value[0]) ||
+            (!meaningful.IsEmpty && FormulaLeadIn.Contains(meaningful[0]))) && !DataColumn.TryParse(value, out _);
+    }
 
     /// <summary>Reverses <see cref="NeedsFormulaGuard"/>'s apostrophe so our own exports re-import unchanged.</summary>
     private static string? StripFormulaGuard(string? value) =>
-        value is { Length: >= 2 } && value[0] == '\'' && (value[1] == '\'' || FormulaLeadIn.IndexOf(value[1]) >= 0)
+        value is { Length: >= 2 } && value[0] == '\'' && (value[1] == '\'' || FormulaLeadIn.IndexOf(value[1]) >= 0 || NeedsFormulaGuard(value[1..]))
             ? value[1..]
             : value;
 
     public static Worksheet ReadCsv(string path, bool? hasHeader = null, bool decodeFormulaGuards = false, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        RequireFileSize(path);
-        using var reader = new StreamReader(path);
+        using var stream = File.OpenRead(path);
+        RequireFileSize(stream.Length);
+        using var reader = new StreamReader(stream, ReadEncoding(stream), detectEncodingFromByteOrderMarks: false);
         var ws = ReadCsv(reader, hasHeader, decodeFormulaGuards, cancellationToken);
         ws.Name = Path.GetFileNameWithoutExtension(path);
         return ws;
@@ -49,6 +54,7 @@ public static class WorksheetIo
 
     public static Worksheet ReadCsv(TextReader reader, bool? hasHeader = null, bool decodeFormulaGuards = false, CancellationToken cancellationToken = default)
     {
+        ArgumentNullException.ThrowIfNull(reader);
         var text = ReadText(reader, cancellationToken);
         if (text.Length == 0) return new Worksheet();
 
@@ -95,8 +101,10 @@ public static class WorksheetIo
     public static Worksheet ReadXlsx(string path, bool? hasHeader = null, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        RequireFileSize(path);
-        using var wb = new XLWorkbook(path);
+        using var input = File.OpenRead(path);
+        RequireFileSize(input.Length);
+        CheckWorkbookPackage(input, cancellationToken);
+        using var wb = new XLWorkbook(input);
         var sheet = wb.Worksheets.FirstOrDefault()
                     ?? throw new InvalidDataException("The workbook contains no worksheets.");
         var range = sheet.RangeUsed();
@@ -110,7 +118,7 @@ public static class WorksheetIo
         {
             cancellationToken.ThrowIfCancellationRequested();
             var cells = new List<string>(nCols);
-            for (int c = 1; c <= nCols; c++) cells.Add(range.Cell(r, c).GetString());
+            for (int c = 1; c <= nCols; c++) cells.Add(range.Cell(r, c).Value.ToString(CultureInfo.InvariantCulture));
             rows.Add(cells);
         }
         bool header = hasHeader ?? LooksLikeHeader(rows);
@@ -164,8 +172,15 @@ public static class WorksheetIo
     private static string SafeSheetName(string name)
     {
         var clean = new string((name ?? "Sheet1").Where(c => "[]:*?/\\".IndexOf(c) < 0).ToArray());
-        if (clean.Length == 0) clean = "Sheet1";
-        return clean.Length > 31 ? clean[..31] : clean;
+        clean = clean.Trim().Trim('\'');
+        if (clean.Length > 31)
+        {
+            clean = clean[..31];
+            if (char.IsHighSurrogate(clean[^1])) clean = clean[..^1];
+        }
+        clean = clean.TrimEnd('\'');
+        return string.IsNullOrWhiteSpace(clean) || clean.Equals("History", StringComparison.OrdinalIgnoreCase)
+            ? "Sheet1" : clean;
     }
 
     private static void WriteLiteral(IXLCell cell, string text)
@@ -290,12 +305,16 @@ public static class WorksheetIo
         var fields = new List<string>();
         var sb = new StringBuilder();
         bool inQuotes = false;
+        bool afterQuote = false;
         long cells = 0;
 
         void EndField()
         {
             if (++cells > AnalysisLimits.MaxWorksheetCells + AnalysisLimits.MaxWorksheetColumns)
                 throw new InvalidDataException("The file exceeds the 2,000,000-cell limit.");
+            if (fields.Count >= AnalysisLimits.MaxWorksheetColumns)
+                throw new InvalidDataException("Worksheets are limited to 512 columns.");
+            afterQuote = false;
             fields.Add(sb.ToString());
             sb.Clear();
         }
@@ -316,12 +335,14 @@ public static class WorksheetIo
                 if (c == '"')
                 {
                     if (i + 1 < text.Length && text[i + 1] == '"') { sb.Append('"'); i++; }
-                    else inQuotes = false;
+                    else { inQuotes = false; afterQuote = true; }
                 }
                 else sb.Append(c);
             }
             else if (c == '"')
             {
+                if (afterQuote || sb.Length > 0)
+                    throw new FormatException("A quoted field must begin at the start of a field.");
                 inQuotes = true;
             }
             else if (c == delim)
@@ -335,6 +356,8 @@ public static class WorksheetIo
             }
             else
             {
+                if (afterQuote)
+                    throw new FormatException("Expected a delimiter or line ending after the closing quote.");
                 sb.Append(c);
             }
         }
@@ -353,15 +376,64 @@ public static class WorksheetIo
         // StatStudio CSV export cannot collapse two distinct original strings.
         if (NeedsFormulaGuard(value) || value.StartsWith('\''))
             return "\"'" + value.Replace("\"", "\"\"") + "\"";
-        if (value.IndexOf(delim) < 0 && value.IndexOf('"') < 0 &&
+        if (value.IndexOf(delim) < 0 && value.IndexOfAny(Delimiters) < 0 && value.IndexOf('"') < 0 &&
             value.IndexOf('\n') < 0 && value.IndexOf('\r') < 0)
             return value;
         return "\"" + value.Replace("\"", "\"\"") + "\"";
     }
 
-    internal static void RequireFileSize(string path)
+    // Choose strict fallback explicitly for each BOM that StreamReader normally accepts.
+    internal static Encoding ReadEncoding(FileStream stream)
     {
-        if (new FileInfo(path).Length > 64L * 1024 * 1024)
+        Span<byte> bytes = stackalloc byte[4];
+        int count = stream.ReadAtLeast(bytes, 4, throwOnEndOfStream: false);
+        ReadOnlySpan<byte> prefix = bytes[..count];
+        Encoding encoding = new UTF8Encoding(false, true);
+        int skip = 0;
+        if (prefix.StartsWith((ReadOnlySpan<byte>)[0xFF, 0xFE, 0, 0]))
+            (encoding, skip) = (new UTF32Encoding(false, false, true), 4);
+        else if (prefix.StartsWith((ReadOnlySpan<byte>)[0, 0, 0xFE, 0xFF]))
+            (encoding, skip) = (new UTF32Encoding(true, false, true), 4);
+        else if (prefix.StartsWith((ReadOnlySpan<byte>)[0xEF, 0xBB, 0xBF]))
+            skip = 3;
+        else if (prefix.StartsWith((ReadOnlySpan<byte>)[0xFF, 0xFE]))
+            (encoding, skip) = (new UnicodeEncoding(false, false, true), 2);
+        else if (prefix.StartsWith((ReadOnlySpan<byte>)[0xFE, 0xFF]))
+            (encoding, skip) = (new UnicodeEncoding(true, false, true), 2);
+        stream.Position = skip;
+        return encoding;
+    }
+
+    // Proposed import policy: bound expanded package bytes before materializing the workbook.
+    private static void CheckWorkbookPackage(Stream input, CancellationToken token)
+    {
+        const long budget = 256L * 1024 * 1024;
+        long total = 0;
+        using (var package = new ZipArchive(input, ZipArchiveMode.Read, leaveOpen: true))
+        {
+            var buffer = new byte[81920];
+            foreach (var entry in package.Entries)
+            {
+                token.ThrowIfCancellationRequested();
+                if (entry.Length > budget - total)
+                    throw new InvalidDataException("Expanded workbook content exceeds 256 MiB.");
+                using var part = entry.Open();
+                int count;
+                while ((count = part.Read(buffer)) != 0)
+                {
+                    token.ThrowIfCancellationRequested();
+                    total += count;
+                    if (total > budget)
+                        throw new InvalidDataException("Expanded workbook content exceeds 256 MiB.");
+                }
+            }
+        }
+        input.Position = 0;
+    }
+
+    internal static void RequireFileSize(long length)
+    {
+        if (length > 64L * 1024 * 1024)
             throw new InvalidDataException("Data files are limited to 64 MB.");
     }
 

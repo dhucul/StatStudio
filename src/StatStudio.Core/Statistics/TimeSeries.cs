@@ -106,18 +106,28 @@ public static class TimeSeries
         int n = y.Length;
         var fitted = new double[n];
         Array.Fill(fitted, double.NaN);
-        // A trailing window for every length; parity must not change time alignment.
-        for (int i = 0; i < n; i++)
+        // Each trailing window spans at most two length-sized blocks. The suffix of
+        // the previous block and prefix of this one exclude expired observations.
+        var suffix = new double[length + 1];
+        for (int start = 0; start < n; )
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            int lo = i - length + 1;
-            int hi = i;
-            if (lo < 0 || hi >= n) continue;
-            double sum = 0;
-            for (int j = lo; j <= hi; j++) sum += y[j];
-            fitted[i] = sum / length;
+            int count = Math.Min(length, n - start);
+            if (start > 0)
+                for (int j = length - 1; j >= 0; j--)
+                {
+                    if (j % 4096 == 0) cancellationToken.ThrowIfCancellationRequested();
+                    suffix[j] = suffix[j + 1] + y[start - length + j];
+                }
+            double prefix = 0;
+            for (int j = 0; j < count; j++)
+            {
+                if (j % 4096 == 0) cancellationToken.ThrowIfCancellationRequested();
+                prefix += y[start + j];
+                if (start + j >= length - 1) fitted[start + j] = (prefix + suffix[j + 1]) / length;
+            }
+            start += count;
         }
-        double last = y.Skip(Math.Max(0, n - length)).Average();
+        double last = fitted[^1];
         var fc = Enumerable.Repeat(last, forecasts).ToArray();
         return new SmoothingResult("Moving Average (trailing)", new[] { ("Length", (double)length) },
             fitted, fc, Accuracy(y, fitted));

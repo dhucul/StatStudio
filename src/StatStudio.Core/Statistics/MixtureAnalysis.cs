@@ -71,7 +71,7 @@ public static class MixtureAnalysis
         {
             double se = Math.Sqrt(Math.Max(0, mse * XtXinv[j, j]));
             double t = se > 0 ? coefs[j] / se : double.NaN;
-            double pv = tDist != null && !double.IsNaN(t) ? 2 * (1 - tDist.CumulativeDistribution(Math.Abs(t))) : double.NaN;
+            double pv = tDist != null && !double.IsNaN(t) ? 2 * tDist.CumulativeDistribution(-Math.Abs(t)) : double.NaN;
             terms.Add(new RegressionTerm(termNames[j], coefs[j], se, t, pv));
         }
         return new MixtureResult("Y", terms, s, r2, r2adj, n, quadratic);

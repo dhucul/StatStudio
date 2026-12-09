@@ -16,9 +16,7 @@ begin
   Key := 'Software\Microsoft\Windows\CurrentVersion\Uninstall\' +
     ExpandConstant('{#MyAppId}') + '_is1';
   Result := RegisteredPathMatches(HKLM64, Key, Target) or
-    RegisteredPathMatches(HKLM32, Key, Target) or
-    RegisteredPathMatches(HKCU64, Key, Target) or
-    RegisteredPathMatches(HKCU32, Key, Target);
+    RegisteredPathMatches(HKLM32, Key, Target);
 end;
 
 function ValidateInstallTarget(const Target: String): String;

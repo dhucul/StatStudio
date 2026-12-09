@@ -54,7 +54,7 @@ public static class Descriptives
         double median = Quantiles.Percentile(sorted, 50);
         double q3 = Quantiles.Percentile(sorted, 75);
 
-        // Minitab skewness/kurtosis: (1/n)·Σ z^3  and  (1/n)·Σ z^4 − 3, with z = (x−mean)/s.
+        // Minitab's finite-sample corrections use powers of the sample-standardized residuals.
         double skew = double.NaN, kurt = double.NaN;
         if (n > 1 && sd > 0)
         {
@@ -66,8 +66,10 @@ public static class Descriptives
                 s3 += z2 * z;
                 s4 += z2 * z2;
             }
-            skew = s3 / n;
-            kurt = s4 / n - 3.0;
+            double count = n;
+            if (n >= 3) skew = count * s3 / ((count - 1) * (count - 2));
+            if (n >= 4) kurt = count * (count + 1) * s4 / ((count - 1) * (count - 2) * (count - 3))
+                - 3 * (count - 1) * (count - 1) / ((count - 2) * (count - 3));
         }
 
         return new DescriptiveStats(variable, n, nMissing, mean, seMean, sd, variance,

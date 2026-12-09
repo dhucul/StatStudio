@@ -211,8 +211,8 @@ public static class HypothesisTests
         return alt switch
         {
             Alternative.Less => d.CumulativeDistribution(t),
-            Alternative.Greater => 1 - d.CumulativeDistribution(t),
-            _ => 2 * (1 - d.CumulativeDistribution(Math.Abs(t))),
+            Alternative.Greater => d.CumulativeDistribution(-t),
+            _ => 2 * d.CumulativeDistribution(-Math.Abs(t)),
         };
     }
 
@@ -241,8 +241,8 @@ public static class HypothesisTests
         return alt switch
         {
             Alternative.Less => Normal.CDF(0, 1, z),
-            Alternative.Greater => 1 - Normal.CDF(0, 1, z),
-            _ => 2 * (1 - Normal.CDF(0, 1, Math.Abs(z))),
+            Alternative.Greater => Normal.CDF(0, 1, -z),
+            _ => 2 * Normal.CDF(0, 1, -Math.Abs(z)),
         };
     }
 
@@ -276,7 +276,7 @@ public static class HypothesisTests
     }
 
     private static double ChiUpperTail(double x, int df) =>
-        df <= 0 ? double.NaN : 1 - new ChiSquared(df).CumulativeDistribution(x);
+        df <= 0 ? double.NaN : UpperTail.ChiSquared(x, df);
 
     private static double Mean(double[] x)
     {

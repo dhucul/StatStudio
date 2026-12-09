@@ -130,7 +130,7 @@ public static class FactorialAnalysis
             double effect = 2 * coef;
             double se = tDist != null ? Math.Sqrt(msErr / ss) : double.NaN;
             double t = tDist != null && se > 0 ? coef / se : double.NaN;
-            double p = tDist != null && !double.IsNaN(t) ? 2 * (1 - tDist.CumulativeDistribution(Math.Abs(t))) : double.NaN;
+            double p = tDist != null && !double.IsNaN(t) ? 2 * tDist.CumulativeDistribution(-Math.Abs(t)) : double.NaN;
             terms.Add(new FactorialTerm(label, effect, coef, se, t, p));
         }
 
@@ -139,7 +139,7 @@ public static class FactorialAnalysis
             double shift = centers.Average(i => y[i]) - cornerMean;
             double se = dfPe > 0 ? Math.Sqrt(msErr * (1.0 / centers.Length + 1.0 / corners.Length)) : double.NaN;
             double t = se > 0 ? shift / se : double.NaN;
-            double p = tDist != null && !double.IsNaN(t) ? 2 * (1 - tDist.CumulativeDistribution(Math.Abs(t))) : double.NaN;
+            double p = tDist != null && !double.IsNaN(t) ? 2 * tDist.CumulativeDistribution(-Math.Abs(t)) : double.NaN;
             terms.Add(new FactorialTerm("Center point", double.NaN, shift, se, t, p));
         }
         // All distinct estimable contrasts (and a center shift when present) fit

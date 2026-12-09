@@ -3,7 +3,7 @@
 ; Produces dist\StatStudioSetup.exe from the self-contained publish in dist\publish.
 
 #define MyAppName "StatStudio"
-#define MyAppVersion "2.2.2"
+#define MyAppVersion "2.2.3"
 #define MyAppPublisher "StatStudio"
 #define MyAppExeName "StatStudio.exe"
 #include "AppIdentity.iss"

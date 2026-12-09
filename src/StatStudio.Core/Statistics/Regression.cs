@@ -56,7 +56,7 @@ public static class Regression
         double s = Math.Sqrt(mse);
         double f = mse > 0 ? msr / mse : double.NaN;
         double pF = (dfReg > 0 && dfErr > 0 && !double.IsNaN(f))
-            ? 1 - new FisherSnedecor(dfReg, dfErr).CumulativeDistribution(f)
+            ? UpperTail.F(f, dfReg, dfErr)
             : double.NaN;
 
         double r2 = sst > 0 ? ssr / sst : double.NaN;
@@ -72,7 +72,7 @@ public static class Regression
             double se = Math.Sqrt(Math.Max(0, mse * XtXinv[j, j]));
             double t = se > 0 ? coefs[j] / se : double.NaN;
             double pv = (tDist != null && !double.IsNaN(t))
-                ? 2 * (1 - tDist.CumulativeDistribution(Math.Abs(t))) : double.NaN;
+                ? 2 * tDist.CumulativeDistribution(-Math.Abs(t)) : double.NaN;
             terms.Add(new RegressionTerm(names[j], coefs[j], se, t, pv));
         }
 

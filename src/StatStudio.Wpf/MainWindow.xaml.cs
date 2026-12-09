@@ -1597,7 +1597,7 @@ public partial class MainWindow : Window
         var selection = new { dlg.SelectedColumns };
         var cols = selection.SelectedColumns.Select(n => ws.Find(n)!).ToList();
         if (cols.Count < 2) { Log("Select at least two variables."); return; }
-        OutputRaw(NonparametricFormatters.Correlation(await RunWorkAsync(ct => Correlation.Matrix(cols, spearman))));
+        OutputRaw(NonparametricFormatters.Correlation(await RunWorkAsync(ct => Correlation.Matrix(cols, spearman, ct))));
     }
 
     private async void OnNormalityTest(object sender, RoutedEventArgs e)

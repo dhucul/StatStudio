@@ -28,8 +28,8 @@ internal static class StatTests
         Check.Close(d.Maximum, 9.0, "Maximum");
         Check.Close(d.Range, 7.0, "Range");
         Check.Close(d.Iqr, 2.5, "IQR");
-        Check.Close(d.Skewness, 0.537139, "Skewness", 1e-3);
-        Check.Close(d.Kurtosis, -0.870613, "Kurtosis", 1e-3);
+        Check.Close(d.Skewness, 0.8184875533567997, "Skewness", 1e-3);
+        Check.Close(d.Kurtosis, 0.940625, "Kurtosis", 1e-3);
         Check.Close(d.Sum, 40.0, "Sum");
     }
 }

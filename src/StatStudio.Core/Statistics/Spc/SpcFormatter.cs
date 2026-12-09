@@ -29,7 +29,7 @@ public static class SpcFormatter
         {
             sb.Append($"  {ooc.Count} point(s) out of control:\n");
             var t = new TextTable("Point", "Value", "Test(s)").LeftAlign(2);
-            foreach (var i in ooc) t.Add((i + 1).ToString(), Fmt.N(c.Values[i], 4), c.Signals[i]);
+            foreach (var i in ooc) t.Add((i + c.FirstObservation).ToString(), Fmt.N(c.Values[i], 4), c.Signals[i]);
             sb.Append(t);
         }
         return sb.ToString();

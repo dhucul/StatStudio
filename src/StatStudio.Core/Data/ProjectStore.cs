@@ -7,6 +7,7 @@ namespace StatStudio.Core.Data;
 public sealed class ProjectDto
 {
     public string Name { get; set; } = "Worksheet 1";
+    [JsonRequired]
     public List<ColumnDto> Columns { get; set; } = new();
 }
 
@@ -14,6 +15,7 @@ public sealed class ColumnDto
 {
     public string Name { get; set; } = "";
     public ColumnType Type { get; set; } = ColumnType.Numeric;
+    [JsonRequired]
     public List<string?> Cells { get; set; } = new();
 }
 
@@ -31,16 +33,23 @@ public static class ProjectStore
         cancellationToken.ThrowIfCancellationRequested();
         WorksheetIo.RequireDimensions(ws.RowCount, ws.ColumnCount);
         var dto = new ProjectDto { Name = ws.Name };
+        if (string.IsNullOrWhiteSpace(ws.Name)) throw new InvalidDataException("Project name cannot be empty.");
         foreach (var c in ws.Columns)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (string.IsNullOrWhiteSpace(c.Name) || !Enum.IsDefined(c.Type))
+                throw new InvalidDataException("Project contains an invalid column.");
             dto.Columns.Add(new ColumnDto { Name = c.Name, Type = c.Type, Cells = c.Cells.ToList() });
+        }
         string temporaryPath = AtomicFile.CreateTemporaryPath(path);
         try
         {
             // Stream the document rather than materialising the whole indented JSON as one string,
             // which doubles peak memory and lands a large worksheet on the LOH.
             using (var stream = File.Create(temporaryPath))
-                JsonSerializer.Serialize(stream, dto, Options);
+                JsonSerializer.SerializeAsync(stream, dto, Options, cancellationToken).GetAwaiter().GetResult();
             cancellationToken.ThrowIfCancellationRequested();
+            WorksheetIo.RequireFileSize(new FileInfo(temporaryPath).Length);
             AtomicFile.Commit(temporaryPath, path);
         }
         finally
@@ -52,8 +61,13 @@ public static class ProjectStore
     public static Worksheet Load(string path, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        WorksheetIo.RequireFileSize(path);
-        var dto = JsonSerializer.Deserialize<ProjectDto>(File.ReadAllText(path), Options)
+        using var stream = File.OpenRead(path);
+        WorksheetIo.RequireFileSize(stream.Length);
+        var sourceEncoding = WorksheetIo.ReadEncoding(stream);
+        using var utf8 = System.Text.Encoding.CreateTranscodingStream(stream, sourceEncoding,
+            new System.Text.UTF8Encoding(false, true), leaveOpen: true);
+        var dto = JsonSerializer.DeserializeAsync<ProjectDto>(utf8, Options, cancellationToken)
+                      .AsTask().GetAwaiter().GetResult()
                   ?? throw new InvalidDataException("Project root cannot be null.");
         if (string.IsNullOrWhiteSpace(dto.Name))
             throw new InvalidDataException("Project name cannot be empty.");
@@ -64,11 +78,15 @@ public static class ProjectStore
         foreach (var cd in dto.Columns)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (cd is null || string.IsNullOrWhiteSpace(cd.Name) || cd.Cells is null)
+            if (cd is null || string.IsNullOrWhiteSpace(cd.Name) || cd.Cells is null || !Enum.IsDefined(cd.Type))
                 throw new InvalidDataException("Project contains an invalid column.");
             WorksheetIo.RequireDimensions(cd.Cells.Count, dto.Columns.Count);
             var col = ws.AddColumn(cd.Name, cd.Type);
-            foreach (var v in cd.Cells) col.Add(v);
+            for (int i = 0; i < cd.Cells.Count; i++)
+            {
+                if (i % 4096 == 0) cancellationToken.ThrowIfCancellationRequested();
+                col.Add(cd.Cells[i]);
+            }
         }
         return ws;
     }

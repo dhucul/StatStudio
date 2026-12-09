@@ -98,7 +98,7 @@ public static class Nonparametric
         if (c > 0) h /= c;
 
         int df = k - 1;
-        double p = 1 - new ChiSquared(df).CumulativeDistribution(h);
+        double p = UpperTail.ChiSquared(h, df);
         return new KruskalWallisResult(groupStats, h, df, p);
     }
 
@@ -114,7 +114,7 @@ public static class Nonparametric
         double p = alt switch
         {
             Alternative.Less => bin.CumulativeDistribution(above),                 // few above
-            Alternative.Greater => 1 - (above > 0 ? bin.CumulativeDistribution(above - 1) : 0),
+            Alternative.Greater => above == 0 ? 1 : MathNet.Numerics.SpecialFunctions.BetaRegularized(above, below + 1.0, 0.5),
             _ => TwoSidedBinomial(Math.Min(below, above), n),
         };
         return new SignTestResult(n, below, equal, above, Median(x), Math.Min(1.0, p), alt);
@@ -155,8 +155,8 @@ public static class Nonparametric
         return alt switch
         {
             Alternative.Less => Normal.CDF(0, 1, z),
-            Alternative.Greater => 1 - Normal.CDF(0, 1, z),
-            _ => 2 * (1 - Normal.CDF(0, 1, Math.Abs(z))),
+            Alternative.Greater => Normal.CDF(0, 1, -z),
+            _ => 2 * Normal.CDF(0, 1, -Math.Abs(z)),
         };
     }
 

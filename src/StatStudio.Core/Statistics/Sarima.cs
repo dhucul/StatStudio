@@ -268,7 +268,7 @@ public static class Sarima
         double s = idx < se.Length ? se[idx] : double.NaN;
         idx++;
         double tv = s > 0 ? coef / s : double.NaN;
-        double pv = !double.IsNaN(tv) ? 2 * (1 - t.CumulativeDistribution(Math.Abs(tv))) : double.NaN;
+        double pv = !double.IsNaN(tv) ? 2 * t.CumulativeDistribution(-Math.Abs(tv)) : double.NaN;
         return new ArimaTerm(name, coef, s, tv, pv);
     }
 }

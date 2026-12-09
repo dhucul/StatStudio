@@ -20,7 +20,9 @@ public static class Quantiles
 
         int k = (int)Math.Floor(rank);   // 1-based lower order statistic
         double frac = rank - k;
-        return sortedAsc[k - 1] + frac * (sortedAsc[k] - sortedAsc[k - 1]);
+        double lower = sortedAsc[k - 1], upper = sortedAsc[k];
+        if (lower < 0 && upper > 0) return (1 - frac) * lower + frac * upper;
+        return lower + frac * (upper - lower);
     }
 
     public static double Median(IReadOnlyList<double> sortedAsc) => Percentile(sortedAsc, 50);

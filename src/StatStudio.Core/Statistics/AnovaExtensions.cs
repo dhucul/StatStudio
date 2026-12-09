@@ -98,7 +98,7 @@ public static class AnovaExtensions
                 double diff = gi.Mean - gj.Mean;
                 double se = Math.Sqrt(mse * 0.5 * (1.0 / gi.N + 1.0 / gj.N));
                 double q = se > 0 ? Math.Abs(diff) / se : double.NaN;
-                double p = 1 - StudentizedRange.CDF(q, k, dfError);
+                double p = k == 2 ? StudentizedRange.TwoGroupUpperTail(q, dfError) : 1 - StudentizedRange.CDF(q, k, dfError);
                 comps.Add(new TukeyComparison(gi.Name, gj.Name, diff, se, q, p,
                     diff - qCrit * se, diff + qCrit * se));
             }
@@ -108,6 +108,6 @@ public static class AnovaExtensions
     private static double PF(double f, int d1, int d2)
     {
         if (double.IsNaN(f) || d1 <= 0 || d2 <= 0) return double.NaN;
-        return 1 - new FisherSnedecor(d1, d2).CumulativeDistribution(f);
+        return UpperTail.F(f, d1, d2);
     }
 }

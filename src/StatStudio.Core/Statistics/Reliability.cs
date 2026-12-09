@@ -246,7 +246,7 @@ public static class Reliability
                 {
                     // Survival above the censoring time. Clamped so a far-tail unit cannot
                     // produce log(0) = -infinity and stall the simplex.
-                    double survival = Math.Max(1e-300, 1 - Normal.CDF(0, 1, zi));
+                    double survival = Math.Max(1e-300, Normal.CDF(0, 1, -zi));
                     total -= Math.Log(survival);
                 }
                 else
@@ -508,7 +508,7 @@ public static class Reliability
         {
             double z = (x[i] - mu) / sigma;
             if (c.IsCensored[i])
-                total += Math.Log(Math.Max(1e-300, 1 - Normal.CDF(0, 1, z)));
+                total += Math.Log(Math.Max(1e-300, Normal.CDF(0, 1, -z)));
             else
                 total += -Math.Log(sigma) - 0.5 * z * z;
         }

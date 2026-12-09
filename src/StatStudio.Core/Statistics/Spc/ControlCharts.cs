@@ -6,7 +6,10 @@ namespace StatStudio.Core.Statistics.Spc;
 /// </summary>
 public sealed record SpcChart(
     string Title, string YLabel, double Center,
-    double[] Values, double[] Ucl, double[] Lcl, bool[] OutOfControl, string[] Signals);
+    double[] Values, double[] Ucl, double[] Lcl, bool[] OutOfControl, string[] Signals)
+{
+    public int FirstObservation { get; init; } = 1;
+}
 
 public static class ControlCharts
 {
@@ -57,11 +60,11 @@ public static class ControlCharts
         double d2 = SpcConstants.D2(2);          // moving range of length 2
         double sigma = mrBar / d2;
 
-        var ind = Build("I Chart", "Individual Value", mean, values,
+        var ind = Build("I Chart", "Individual Value", mean, (double[])values.Clone(),
             mean + 3 * sigma, mean - 3 * sigma);
         var mrChart = Build("MR Chart", "Moving Range", mrBar, mr,
             SpcConstants.D4(2) * mrBar, SpcConstants.D3(2) * mrBar);
-        return (ind, mrChart);
+        return (ind, mrChart with { FirstObservation = 2 });
     }
 
     // ---- attributes charts -------------------------------------------------
@@ -164,7 +167,7 @@ public static class ControlCharts
             if (side != previousSide) { run = 1; previousSide = side; }
             else run++;
             if (run >= 9)
-                for (int j = i - 8; j <= i; j++) { ooc[j] = true; signals[j] = AddSignal(signals[j], "2"); }
+                for (int j = run == 9 ? i - 8 : i; j <= i; j++) { ooc[j] = true; signals[j] = AddSignal(signals[j], "2"); }
         }
 
         return new SpcChart(title, yLabel, center, values, ucl, lcl, ooc, signals);
